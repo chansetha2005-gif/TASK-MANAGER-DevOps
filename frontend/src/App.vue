@@ -1,8 +1,71 @@
-
 <script setup lang="ts">
-import { RouterView } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+
+type Task = { id: number; title: string; project: string; status: 'Todo' | 'In Progress' | 'Completed'; priority: 'Low' | 'Medium' | 'High'; due: string; color: string }
+const demoTasks: Task[] = [
+  { id: 1, title: 'Finalize landing page design', project: 'Website redesign', status: 'In Progress', priority: 'High', due: 'Today', color: 'violet' },
+  { id: 2, title: 'Review API documentation', project: 'Mobile app', status: 'Todo', priority: 'Medium', due: 'Today', color: 'blue' },
+  { id: 3, title: 'Prepare weekly team report', project: 'Team operations', status: 'Completed', priority: 'Low', due: 'Yesterday', color: 'green' },
+  { id: 4, title: 'Update onboarding flow', project: 'Website redesign', status: 'In Progress', priority: 'Medium', due: 'Dec 02', color: 'pink' },
+  { id: 5, title: 'Test responsive layouts', project: 'Website redesign', status: 'Todo', priority: 'High', due: 'Dec 03', color: 'orange' },
+  { id: 6, title: 'Create project wireframes', project: 'Mobile app', status: 'Completed', priority: 'Medium', due: 'Nov 28', color: 'blue' },
+]
+const tasks = ref<Task[]>(JSON.parse(localStorage.getItem('taskflow_tasks') || 'null') || demoTasks)
+const signedIn = ref(localStorage.getItem('taskflow_user') || '')
+const loginEmail = ref('')
+const loginPassword = ref('')
+const loginError = ref('')
+const activePage = ref('Overview')
+const search = ref('')
+const filter = ref('All')
+const showModal = ref(false)
+const newTitle = ref('')
+const newProject = ref('Personal')
+const newPriority = ref<'Low'|'Medium'|'High'>('Medium')
+const newDue = ref('')
+const newStatus = ref<'Todo'|'In Progress'|'Completed'>('Todo')
+const toast = ref('')
+const userName = computed(() => signedIn.value ? signedIn.value.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Alex Morgan')
+const total = computed(() => tasks.value.length)
+const completed = computed(() => tasks.value.filter(t => t.status === 'Completed').length)
+const inProgress = computed(() => tasks.value.filter(t => t.status === 'In Progress').length)
+const pending = computed(() => tasks.value.filter(t => t.status === 'Todo').length)
+const completion = computed(() => total.value ? Math.round(completed.value / total.value * 100) : 0)
+const visibleTasks = computed(() => tasks.value.filter(t => (filter.value === 'All' || t.status === filter.value) && (t.title.toLowerCase().includes(search.value.toLowerCase()) || t.project.toLowerCase().includes(search.value.toLowerCase()))))
+const taskGroups = computed(() => ['Todo', 'In Progress', 'Completed'].map(status => ({ status, items: visibleTasks.value.filter(t => t.status === status) })))
+watch(tasks, v => localStorage.setItem('taskflow_tasks', JSON.stringify(v)), { deep: true })
+function login() { if (!loginEmail.value.trim() || !loginPassword.value.trim()) { loginError.value = 'Enter your email and password to continue.'; return } signedIn.value = loginEmail.value.trim(); localStorage.setItem('taskflow_user', signedIn.value); loginError.value = '' }
+function logout() { signedIn.value = ''; localStorage.removeItem('taskflow_user') }
+function addTask() { if (!newTitle.value.trim()) return; tasks.value.unshift({ id: Date.now(), title: newTitle.value.trim(), project: newProject.value, status: newStatus.value, priority: newPriority.value, due: newDue.value || 'No date', color: 'violet' }); showModal.value = false; newTitle.value = ''; toast.value = 'Task created successfully'; setTimeout(() => toast.value = '', 2600) }
+function cycleStatus(task: Task) { task.status = task.status === 'Todo' ? 'In Progress' : task.status === 'In Progress' ? 'Completed' : 'Todo' }
+function deleteTask(id: number) { tasks.value = tasks.value.filter(t => t.id !== id); toast.value = 'Task removed'; setTimeout(() => toast.value = '', 2200) }
+function nav(page: string) { activePage.value = page; if (page === 'My Tasks') filter.value = 'All' }
+onMounted(() => { if (!signedIn.value) activePage.value = 'Overview' })
 </script>
 
 <template>
-  <RouterView />
+  <main v-if="!signedIn" class="auth-page">
+    <div class="auth-left">
+      <div class="brand"><span class="brand-mark">✦</span><span>taskflow</span></div>
+      <div class="auth-copy"><span class="eyebrow">YOUR WORK, IN FLOW</span><h1>Make space for<br><em>great work.</em></h1><p>One calm space to plan, organize, and move your ideas forward.</p>
+        <div class="mini-preview"><div class="mini-head"><span>Weekly progress</span><b>76%</b></div><div class="mini-bar"><i></i></div><div class="mini-pills"><span>● Design</span><span>● Development</span><span>● Research</span></div></div>
+      </div>
+      <div class="auth-footer">© 2026 Taskflow · Focus on what matters</div>
+    </div>
+    <div class="auth-right"><div class="auth-card"><div class="mobile-brand brand"><span class="brand-mark">✦</span><span>taskflow</span></div><span class="eyebrow">WELCOME BACK</span><h2>Sign in to your workspace</h2><p class="muted">Your next great idea is just one task away.</p><form @submit.prevent="login"><label>Email address</label><input v-model="loginEmail" type="email" placeholder="you@example.com" autocomplete="email"><label>Password</label><input v-model="loginPassword" type="password" placeholder="Enter your password" autocomplete="current-password"><div class="form-row"><label class="remember"><input type="checkbox"> Remember me</label><a href="#" @click.prevent="loginError='Password reset is not connected in this demo.'">Forgot password?</a></div><p v-if="loginError" class="error">{{ loginError }}</p><button class="primary full" type="submit">Sign in <span>→</span></button></form><div class="auth-note">Demo interface · Enter any email and password to explore.</div></div></div>
+  </main>
+  <div v-else class="app-shell">
+    <aside class="sidebar"><div class="brand"><span class="brand-mark">✦</span><span>taskflow</span></div><div class="workspace"><div class="workspace-avatar">W</div><div><strong>Workspace</strong><small>Personal space</small></div><span class="chevron">⌄</span></div><div class="side-label">MENU</div><nav><button :class="{active: activePage==='Overview'}" @click="nav('Overview')"><span>⌂</span>Overview</button><button :class="{active: activePage==='My Tasks'}" @click="nav('My Tasks')"><span>▣</span>My Tasks <b class="nav-count">{{ total }}</b></button><button :class="{active: activePage==='Calendar'}" @click="nav('Calendar')"><span>▦</span>Calendar</button><button :class="{active: activePage==='Projects'}" @click="nav('Projects')"><span>◈</span>Projects</button></nav><div class="side-label projects-label">YOUR PROJECTS <button @click="showModal=true">＋</button></div><div class="project-links"><button @click="nav('Projects')"><i class="dot violet"></i>Website redesign</button><button @click="nav('Projects')"><i class="dot blue"></i>Mobile app</button><button @click="nav('Projects')"><i class="dot orange"></i>Team operations</button></div><div class="sidebar-bottom"><div class="upgrade-card"><div class="spark">✧</div><strong>Keep your momentum</strong><p>Small steps add up to big things.</p><button @click="showModal=true">Create a task ↗</button></div><button class="sidebar-setting" @click="nav('Settings')"><span>⚙</span>Settings</button><button class="sidebar-setting" @click="logout"><span>↪</span>Sign out</button></div></aside>
+    <section class="main-area"><header class="topbar"><div class="breadcrumbs"><span>Workspace</span><b>/</b><strong>{{ activePage }}</strong></div><div class="top-actions"><div class="searchbox"><span>⌕</span><input v-model="search" placeholder="Search tasks..."/><kbd>⌘ K</kbd></div><button class="icon-button" title="Notifications">♧<i></i></button><div class="avatar">{{ userName.slice(0,1).toUpperCase() }}</div></div></header>
+      <div class="content" v-if="activePage==='Overview' || activePage==='My Tasks'">
+        <div class="welcome-row"><div><div class="date-line">MONDAY, NOVEMBER 30 <span class="sun">✺</span></div><h1>{{ activePage==='Overview' ? 'Good afternoon, '+userName.split(' ')[0]+'!' : 'My tasks' }} <span>✦</span></h1><p>{{ activePage==='Overview' ? 'You have a clear path ahead. Let’s make today count.' : 'Everything you need to keep your work moving.' }}</p></div><button class="primary add-button" @click="showModal=true">＋ New task</button></div>
+        <div class="stats-grid"><article class="stat-card"><div class="stat-top"><span class="stat-icon purple-icon">▣</span><span class="stat-caption">All tasks</span><span class="trend">↗</span></div><strong>{{ total }}</strong><div class="stat-foot"><span class="tiny-bar purple-fill"></span>Across all projects</div></article><article class="stat-card"><div class="stat-top"><span class="stat-icon blue-icon">◷</span><span class="stat-caption">In progress</span></div><strong>{{ inProgress }}</strong><div class="stat-foot"><span class="tiny-bar blue-fill"></span>Keep the momentum</div></article><article class="stat-card"><div class="stat-top"><span class="stat-icon orange-icon">◉</span><span class="stat-caption">To do</span></div><strong>{{ pending }}</strong><div class="stat-foot"><span class="tiny-bar orange-fill"></span>Ready when you are</div></article><article class="stat-card"><div class="stat-top"><span class="stat-icon green-icon">✓</span><span class="stat-caption">Completed</span></div><strong>{{ completed }}</strong><div class="stat-foot"><span class="tiny-bar green-fill"></span>Nice work!</div></article></div>
+        <div class="dashboard-grid"><section class="panel task-panel"><div class="panel-heading"><div><h3>{{ activePage==='Overview' ? 'My tasks' : 'Task list' }}</h3><p>Stay on top of your priorities</p></div><div class="filters"><button v-for="f in ['All','Todo','In Progress','Completed']" :key="f" :class="{selected:filter===f}" @click="filter=f">{{ f==='In Progress'?'Active':f }}</button></div></div><div class="task-list"><div class="task-row" v-for="task in visibleTasks.slice(0,6)" :key="task.id"><button class="task-check" :class="{checked:task.status==='Completed'}" @click="cycleStatus(task)">{{ task.status==='Completed'?'✓':'' }}</button><div class="task-main"><strong :class="{done:task.status==='Completed'}">{{ task.title }}</strong><div class="task-meta"><span class="project-tag" :class="task.color">{{ task.project }}</span><span>·</span><span>{{ task.due }}</span></div></div><span class="priority" :class="task.priority.toLowerCase()">{{ task.priority }}</span><span class="status-chip" :class="task.status.toLowerCase().replace(' ','-')">{{ task.status }}</span><button class="task-menu" @click="deleteTask(task.id)" title="Delete task">···</button></div><div v-if="visibleTasks.length===0" class="empty-state">No tasks match your search.</div></div><div class="panel-footer"><span>Showing {{ Math.min(visibleTasks.length,6) }} of {{ visibleTasks.length }} tasks</span><button @click="activePage='My Tasks'">View all tasks →</button></div></section>
+          <section class="panel progress-panel"><div class="panel-heading"><div><h3>Your progress</h3><p>A little progress every day</p></div><button class="more">···</button></div><div class="progress-visual"><div class="ring" :style="{'--progress':completion+'%'}"><div class="ring-inner"><strong>{{ completion }}%</strong><small>completed</small></div></div></div><div class="progress-caption"><strong>{{ completed }} of {{ total }} tasks done</strong><span>{{ completion>=70?'You’re doing great!':'Keep going, you’ve got this.' }}</span></div><div class="progress-breakdown"><div><i class="dot green"></i><span>Completed</span><b>{{ completed }}</b></div><div><i class="dot blue"></i><span>In progress</span><b>{{ inProgress }}</b></div><div><i class="dot orange"></i><span>To do</span><b>{{ pending }}</b></div></div></section></div>
+        <section class="panel focus-panel"><div class="focus-left"><div class="focus-icon">✧</div><div><span class="eyebrow">A LITTLE REMINDER</span><h3>Progress, not perfection.</h3><p>Focus on one thing at a time. You're doing better than you think.</p></div></div><div class="focus-art"><span>✦</span><span>✧</span><span>✦</span><div class="art-orb"></div></div></section>
+      </div>
+      <div class="content alternate" v-else><div class="welcome-row"><div><div class="date-line">WORKSPACE</div><h1>{{ activePage }} <span>✦</span></h1><p>{{ activePage==='Calendar'?'Your schedule at a glance.':activePage==='Projects'?'Your work, organized by project.':'Customize your workspace preferences.' }}</p></div><button class="primary add-button" @click="showModal=true">＋ New task</button></div><div class="panel alternate-panel"><template v-if="activePage==='Calendar'"><h3>Upcoming tasks</h3><div v-for="t in tasks" :key="t.id" class="task-row"><span class="calendar-date">{{ t.due }}</span><strong>{{ t.title }}</strong><span class="status-chip" :class="t.status.toLowerCase().replace(' ','-')">{{ t.status }}</span></div></template><template v-else-if="activePage==='Projects'"><h3>Your projects</h3><div class="project-card-list"><div v-for="project in ['Website redesign','Mobile app','Team operations','Personal']" :key="project"><i class="dot violet"></i><div><strong>{{ project }}</strong><small>{{ tasks.filter(t=>t.project===project).length }} tasks</small></div><button @click="filter='All';activePage='My Tasks'">Open project →</button></div></div></template><template v-else><h3>Settings</h3><p class="muted">Settings and account controls will be available here.</p><button class="outline" @click="logout">Sign out</button></template></div></div>
+    </section>
+  </div>
+  <div v-if="showModal" class="modal-backdrop" @click.self="showModal=false"><div class="modal"><button class="modal-close" @click="showModal=false">×</button><span class="eyebrow">MAKE IT HAPPEN</span><h2>Create a new task</h2><p class="muted">Give your next step a name and get started.</p><form @submit.prevent="addTask"><label>Task name</label><input v-model="newTitle" autofocus placeholder="What needs to be done?" required><label>Project</label><select v-model="newProject"><option>Personal</option><option>Website redesign</option><option>Mobile app</option><option>Team operations</option></select><div class="form-split"><div><label>Priority</label><select v-model="newPriority"><option>Low</option><option>Medium</option><option>High</option></select></div><div><label>Status</label><select v-model="newStatus"><option>Todo</option><option>In Progress</option><option>Completed</option></select></div></div><label>Due date</label><input v-model="newDue" placeholder="e.g. Friday or Dec 4"><button class="primary full" type="submit">Create task <span>→</span></button></form></div></div><div v-if="toast" class="toast">✓ {{ toast }}</div>
 </template>
